@@ -35,7 +35,7 @@ The different functions are divided into different classes for different emissio
                                             rsig_oiii, priors = [4,5], broad_comp = True)
                                                         
 Author : Ragadeepika Pucha
-Version : 2024, October 24
+Version : 2026, December 17
 """
 
 ###################################################################################################
@@ -48,6 +48,25 @@ from astropy.modeling.models import Gaussian1D, Polynomial1D, Const1D
 import measure_fits as mfit
 
 from scipy.stats import chi2
+
+###################################################################################################
+
+def find_bestfit(g_init, lam, flam, ivar):
+    ## Define the Fitters
+    lm_fitter = fitting.LMLSQFitter()
+    trf_fitter = fitting.TRFLSQFitter()
+
+    mask = np.isfinite(lam)&np.isfinite(flam)&np.isfinite(np.sqrt(ivar))&(ivar > 0)
+    
+    # Initial LM Fit
+    g_lm = lm_fitter(g_init, lam[mask], flam[mask], \
+                     weights = np.sqrt(ivar)[mask], \
+                     maxiter = 1000)
+
+    ## Final Fit using initial fit as a prior
+    # g_trf = trf_fitter(g_lm, lam[mask], flam[mask], weights = np.sqrt(ivar)[mask], maxiter = 1000)
+
+    return (g_lm)
 
 ###################################################################################################
 
@@ -86,13 +105,13 @@ class fit_sii_lines:
         amp_sii = max(flam_sii)
 
         ## Initial gaussian fits  
-        ## Set default sigma values to 130 km/s ~ 2.9 in wavelength space
-        ## Set amplitudes > 0, sigma > 35 km/s
+        ## Set default sigma values to 130 km/s ~ 2.9 in wavelength space --> Changed this. 20261217
+        ## Set amplitudes > 0, sigma > 0 km/s
         g_sii6716 = Gaussian1D(amplitude = amp_sii, mean = 6718.294, \
-                               stddev = 2.9, name = 'sii6716', \
+                               stddev = 1.0, name = 'sii6716', \
                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         g_sii6731 = Gaussian1D(amplitude = amp_sii, mean = 6732.673, \
-                               stddev = 2.9, name = 'sii6731', \
+                               stddev = 1.0, name = 'sii6731', \
                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         
         ## Tie means of the two gaussians
@@ -117,11 +136,16 @@ class fit_sii_lines:
 
         ## Initial Gaussian fit
         g_init = cont + g_sii6716 + g_sii6731
-        fitter_1comp = fitting.LevMarLSQFitter()
 
-        ## Fit
-        gfit_1comp = fitter_1comp(g_init, lam_sii, flam_sii, \
-                            weights = np.sqrt(ivar_sii), maxiter = 1000)       
+        gfit_1comp = find_bestfit(g_init, lam_sii, flam_sii, ivar_sii)
+        
+        # fitter_1comp = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_sii)&np.isfinite(flam_sii)&np.isfinite(np.sqrt(ivar_sii))
+
+        # ## Fit
+        # gfit_1comp = fitter_1comp(g_init, lam_sii[mask], flam_sii[mask], \
+        #                     weights = np.sqrt(ivar_sii)[mask], maxiter = 1000)       
                 
         return (gfit_1comp)
     
@@ -155,14 +179,14 @@ class fit_sii_lines:
         amp_sii = max(flam_sii)
         
         ## Initial gaussian fits
-        ## Default values of sigma ~ 130 km/s ~ 2.9
-        ## Set amplitudes > 0, sigma > 40 km/s
+        ## Default values of sigma ~ 130 km/s ~ 2.9 --> Changed this. 20261217
+        ## Set amplitudes > 0, sigma > 0 km/s
         ## Sigma of outflows >~ 80 km/s
         g_sii6716 = Gaussian1D(amplitude = amp_sii/3, mean = 6718.294, \
-                               stddev = 2.9, name = 'sii6716', \
+                               stddev = 1.0, name = 'sii6716', \
                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         g_sii6731 = Gaussian1D(amplitude = amp_sii/3, mean = 6732.673, \
-                               stddev = 2.9, name = 'sii6731', \
+                               stddev = 1.0, name = 'sii6731', \
                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         g_sii6716_out = Gaussian1D(amplitude = amp_sii/5, mean = 6718.294, \
@@ -218,10 +242,15 @@ class fit_sii_lines:
 
         ## Initial gaussian
         g_init = cont + g_sii6716 + g_sii6731 + g_sii6716_out + g_sii6731_out
-        fitter_2comp = fitting.LevMarLSQFitter()
+
+        gfit_2comp = find_bestfit(g_init, lam_sii, flam_sii, ivar_sii)
         
-        gfit_2comp = fitter_2comp(g_init, lam_sii, flam_sii, \
-                            weights = np.sqrt(ivar_sii), maxiter = 1000)
+        # fitter_2comp = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_sii)&np.isfinite(flam_sii)&np.isfinite(np.sqrt(ivar_sii))
+        
+        # gfit_2comp = fitter_2comp(g_init, lam_sii[mask], flam_sii[mask], \
+        #                     weights = np.sqrt(ivar_sii)[mask], maxiter = 1000)
                 
         ## Set the broader component as the outflow component
         sii_out_sig, _ = mfit.correct_for_rsigma(gfit_2comp['sii6716_out'].mean.value, \
@@ -294,7 +323,7 @@ class fit_oiii_lines:
         amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)])
 
         ## Initial gaussian fits
-        ## Set default values of sigma ~ 130 km/s ~ 2.1
+        ## Set default values of sigma ~ 130 km/s ~ 2.1 --> Changed this. 20261217
         ## Set amplitudes > 0
         g_oiii4959 = Gaussian1D(amplitude = amp_oiii4959, mean = 4960.295, \
                                 stddev = 2.1, name = 'oiii4959', \
@@ -333,11 +362,14 @@ class fit_oiii_lines:
         ## Initial Gaussian fit
         g_init = cont + g_oiii4959 + g_oiii5007
 
-        ## Fitter
-        fitter_1comp = fitting.LevMarLSQFitter()
+        gfit_1comp = find_bestfit(g_init, lam_oiii, flam_oiii, ivar_oiii)
 
-        gfit_1comp = fitter_1comp(g_init, lam_oiii, flam_oiii, \
-                            weights = np.sqrt(ivar_oiii), maxiter = 1000)
+        # ## Fitter
+        # fitter_1comp = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_oiii)&np.isfinite(flam_oiii)&np.isfinite(np.sqrt(ivar_oiii))
+        # gfit_1comp = fitter_1comp(g_init, lam_oiii[mask], flam_oiii[mask], \
+        #                     weights = np.sqrt(ivar_oiii)[mask], maxiter = 1000)
             
         return (gfit_1comp)
     
@@ -372,22 +404,22 @@ class fit_oiii_lines:
         amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)])
         
         ## Initial gaussians
-        ## Set default values of sigma ~ 130 km/s ~ 2.1
+        ## Set default values of sigma ~ 130 km/s ~ 2.1. Changed this. 20261217
         ## Set amplitudes > 0
         
-        g_oiii4959 = Gaussian1D(amplitude = amp_oiii4959/2, mean = 4960.295, \
+        g_oiii4959 = Gaussian1D(amplitude = amp_oiii4959, mean = 4960.295, \
                                 stddev = 1.0, name = 'oiii4959', \
-                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
-        g_oiii5007 = Gaussian1D(amplitude = amp_oiii5007/2, mean = 5008.239, \
+                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0., None)})
+        g_oiii5007 = Gaussian1D(amplitude = amp_oiii5007, mean = 5008.239, \
                                 stddev = 1.0, name = 'oiii5007', \
-                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
+                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0., None)})
 
         g_oiii4959_out = Gaussian1D(amplitude = amp_oiii4959/4, mean = 4960.295, \
-                                    stddev = 4.0, name = 'oiii4959_out', \
-                                    bounds = {'amplitude' : (0.0, None), 'stddev' : (0.6, None)})
-        g_oiii5007_out = Gaussian1D(amplitude = amp_oiii5007/4, mean = 5008.239, \
-                                    stddev = 4.0, name = 'oiii5007_out', \
-                                    bounds = {'amplitude' : (0.0, None), 'stddev' : (0.6, None)})
+                                    stddev = 7.0, name = 'oiii4959_out', \
+                                    bounds = {'amplitude' : (0.0, None), 'stddev' : (1.0, None)})
+        g_oiii5007_out = Gaussian1D(amplitude = amp_oiii5007/3, mean = 5008.239, \
+                                    stddev = 7.0, name = 'oiii5007_out', \
+                                    bounds = {'amplitude' : (0.0, None), 'stddev' : (1.0, None)})
 
         ## Tie Means of the two gaussians
         def tie_mean_oiii(model):
@@ -441,11 +473,15 @@ class fit_oiii_lines:
         ## Initial Gaussian fit
         g_init = cont + g_oiii4959 + g_oiii5007 + g_oiii4959_out + g_oiii5007_out
 
-        ## Fitter
-        fitter_2comp = fitting.LevMarLSQFitter()
+        gfit_2comp = find_bestfit(g_init, lam_oiii, flam_oiii, ivar_oiii)
 
-        gfit_2comp = fitter_2comp(g_init, lam_oiii, flam_oiii, \
-                            weights = np.sqrt(ivar_oiii), maxiter = 1000)
+        # ## Fitter
+        # fitter_2comp = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_oiii)&np.isfinite(flam_oiii)&np.isfinite(np.sqrt(ivar_oiii))
+
+        # gfit_2comp = fitter_2comp(g_init, lam_oiii[mask], flam_oiii[mask], \
+        #                     weights = np.sqrt(ivar_oiii)[mask], maxiter = 1000)
         
         ## Set the broad component as the "outflow" component
         oiii_out_sig, _ = mfit.correct_for_rsigma(gfit_2comp['oiii5007_out'].mean.value, \
@@ -553,11 +589,11 @@ class fit_nii_ha_lines:
         ## [NII] Gaussians
         g_nii6548 = Gaussian1D(amplitude = amp_nii6548, mean = 6549.852, \
                               stddev = std_nii6548, name = 'nii6548', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         g_nii6583 = Gaussian1D(amplitude = amp_nii6583, mean = 6585.277, \
                               stddev = std_nii6583, name = 'nii6583', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         ## Tie means of [NII] doublet gaussians
         def tie_mean_nii(model):
@@ -633,14 +669,19 @@ class fit_nii_ha_lines:
             ## Broad component
             g_ha_b = Gaussian1D(amplitude = amp_ha/priors[0], mean = 6564.312, \
                                stddev = priors[1], name = 'ha_b', \
-                               bounds = {'amplitude' : (0.0, None), 'stddev' : (1.0, None)})
+                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n + g_ha_b
-            fitter_b = fitting.LevMarLSQFitter()
 
-            gfit_b = fitter_b(g_init, lam_nii_ha, flam_nii_ha, \
-                             weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+            gfit_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+
+            # gfit_b = fitter_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                  weights = np.sqrt(ivar_nii_ha[mask]), maxiter = 1000)
             
             ## Exchange broad and narrow Ha components 
             ## if narrow Ha component has lower amplitude and broader sigma
@@ -681,10 +722,15 @@ class fit_nii_ha_lines:
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n
-            fitter_no_b = fitting.LevMarLSQFitter()
 
-            gfit_no_b = fitter_no_b(g_init, lam_nii_ha, flam_nii_ha, \
-                             weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+            gfit_no_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_no_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+
+            # gfit_no_b = fitter_no_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                  weights = np.sqrt(ivar_nii_ha)[mask], maxiter = 1000)
 
             ## Returns fit without broad component if broad_comp = False
             return (gfit_no_b)
@@ -749,11 +795,11 @@ class fit_nii_ha_lines:
         ## [NII] Gaussians
         g_nii6548 = Gaussian1D(amplitude = amp_nii6548, mean = 6549.852, \
                               stddev = std_nii6548, name = 'nii6548', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         g_nii6583 = Gaussian1D(amplitude = amp_nii6583, mean = 6585.277, \
                               stddev = std_nii6583, name = 'nii6583', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         ## Tie means of [NII] doublet gaussians
         def tie_mean_nii(model):
@@ -833,9 +879,15 @@ class fit_nii_ha_lines:
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n + g_ha_b
-            fitter_b = fitting.LevMarLSQFitter()
-            gfit_b = fitter_b(g_init, lam_nii_ha, flam_nii_ha, \
-                             weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+
+            gfit_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+            
+            # gfit_b = fitter_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                  weights = np.sqrt(ivar_nii_ha)[mask], maxiter = 1000)
             
             ## Exchange broad and narrow Ha components 
             ## if narrow Ha component has lower amplitude and broader sigma
@@ -888,9 +940,15 @@ class fit_nii_ha_lines:
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n 
-            fitter_no_b = fitting.LevMarLSQFitter()
-            gfit_no_b = fitter_no_b(g_init, lam_nii_ha, flam_nii_ha, \
-                                    weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+
+            gfit_no_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_no_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+            
+            # gfit_no_b = fitter_no_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                         weights = np.sqrt(ivar_nii_ha)[mask], maxiter = 1000)
 
 
             ## Returns fit without broad component if broad_comp = False
@@ -962,11 +1020,11 @@ class fit_nii_ha_lines:
         ## [NII] Gaussians
         g_nii6548 = Gaussian1D(amplitude = amp_nii6548/2, mean = 6549.852, \
                               stddev = std_nii6548, name = 'nii6548', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         g_nii6583 = Gaussian1D(amplitude = amp_nii6583/2, mean = 6585.277, \
                               stddev = std_nii6583, name = 'nii6583', \
-                              bounds = {'amplitude' : (0.0, None)})
+                              bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         ## Tie means of [NII] doublet gaussians
         def tie_mean_nii(model):
@@ -1005,11 +1063,11 @@ class fit_nii_ha_lines:
         ## [NII] outflow Gaussians
         g_nii6548_out = Gaussian1D(amplitude = amp_nii6548/3, mean = 6549.852, \
                                   stddev = std_nii6548_out, name = 'nii6548_out', \
-                                  bounds = {'amplitude' : (0.0, None)})
+                                  bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
         g_nii6583_out = Gaussian1D(amplitude = amp_nii6583/3, mean = 6585.277, \
                                   stddev = std_nii6583_out, name = 'nii6583_out', \
-                                  bounds = {'amplitude' : (0.0, None)})
+                                  bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         
         ## Tie relative positions of narrow and outflow components
         def tie_relmean_nii6548_out(model):
@@ -1129,10 +1187,15 @@ class fit_nii_ha_lines:
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n + g_ha_out + g_ha_b
-            fitter_b = fitting.LevMarLSQFitter()
 
-            gfit_b = fitter_b(g_init, lam_nii_ha, flam_nii_ha, \
-                             weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+            gfit_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+            
+            # gfit_b = fitter_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                  weights = np.sqrt(ivar_nii_ha)[mask], maxiter = 1000)
             
             ## Exchange broad and outflow Ha components
             ## If outflow Ha component has lower amplitude and broad sigma
@@ -1213,10 +1276,15 @@ class fit_nii_ha_lines:
 
             ## Initial Fit
             g_init = cont + g_nii + g_ha_n + g_ha_out
-            fitter_no_b = fitting.LevMarLSQFitter()
 
-            gfit_no_b = fitter_no_b(g_init, lam_nii_ha, flam_nii_ha, \
-                             weights = np.sqrt(ivar_nii_ha), maxiter = 1000)
+            gfit_no_b = find_bestfit(g_init, lam_nii_ha, flam_nii_ha, ivar_nii_ha)
+            
+            # fitter_no_b = fitting.TRFLSQFitter()
+
+            # mask = np.isfinite(lam_nii_ha)&np.isfinite(flam_nii_ha)&np.isfinite(np.sqrt(ivar_nii_ha))
+
+            # gfit_no_b = fitter_no_b(g_init, lam_nii_ha[mask], flam_nii_ha[mask], \
+            #                  weights = np.sqrt(ivar_nii_ha)[mask], maxiter = 1000)
 
             ## Returns fit without broad component if broad_comp = False
             return (gfit_no_b)
@@ -1283,7 +1351,8 @@ class fit_hb_line:
         ## Narrow Hb Gaussian
         g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
                            stddev = std_hb, name = 'hb_n', \
-                           bounds = {'amplitude' : (0.0, None)})
+                           bounds = {'amplitude' : (0.0, None), \
+                                    'stddev' : (0.0, None)})
         
         ## Tie mean of Hb to Ha
         def tie_mean_hb(model):
@@ -1319,7 +1388,7 @@ class fit_hb_line:
             ## Broad Hb Gaussian
             g_hb_b = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
                                stddev = std_hb_b, name = 'hb_b', \
-                               bounds = {'amplitude' : (0.0, None)})
+                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
             
             ## Tie mean of broad Hb to broad Ha
             def tie_mean_hb_b(model):
@@ -1344,9 +1413,15 @@ class fit_hb_line:
 
         ## Initial Fit
         g_init = g_hb
-        fitter = fitting.LevMarLSQFitter()
-        gfit = fitter(g_init, lam_hb, flam_hb, \
-                     weights = np.sqrt(ivar_hb), maxiter = 1000)
+
+        gfit = find_bestfit(g_init, lam_hb, flam_hb, ivar_hb)
+        
+        # fitter = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_hb)&np.isfinite(flam_hb)&np.isfinite(np.sqrt(ivar_hb))
+        
+        # gfit = fitter(g_init, lam_hb[mask], flam_hb[mask], \
+        #              weights = np.sqrt(ivar_hb)[mask], maxiter = 1000)
 
         ## Return with/without broad component depending on the presence of broad line in Ha
         return (gfit)
@@ -1402,7 +1477,7 @@ class fit_hb_line:
         ## Narrow Hb Gaussian
         g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
                            stddev = std_hb, name = 'hb_n', \
-                           bounds = {'amplitude' : (0.0, None)})
+                           bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         
         ## Tie mean of Hb to Ha
         def tie_mean_hb(model):
@@ -1432,7 +1507,7 @@ class fit_hb_line:
         ## Outflow Hb Gaussian
         g_hb_out = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
                              stddev = std_hb_out, name = 'hb_out', \
-                             bounds = {'amplitude' : (0.0, None)})
+                             bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
         
         ## Tie mean of outflow Hb to outflow Ha
         def tie_mean_hb_out(model):
@@ -1468,7 +1543,7 @@ class fit_hb_line:
             ## Broad Hb Gaussian
             g_hb_b = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
                                stddev = std_hb_b, name = 'hb_b', \
-                               bounds = {'amplitude' : (0.0, None)})
+                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
             
             ## Tie mean of broad Hb to broad Ha
             def tie_mean_hb_b(model):
@@ -1493,9 +1568,14 @@ class fit_hb_line:
 
         ## Initial Fit
         g_init = g_hb
-        fitter = fitting.LevMarLSQFitter()
-        gfit = fitter(g_init, lam_hb, flam_hb, \
-                     weights = np.sqrt(ivar_hb), maxiter = 1000)
+
+        gfit = find_bestfit(g_init, lam_hb, flam_hb, ivar_hb)
+        
+        # fitter = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_hb)&np.isfinite(flam_hb)&np.isfinite(np.sqrt(ivar_hb))
+        # gfit = fitter(g_init, lam_hb, flam_hb, \
+        #              weights = np.sqrt(ivar_hb), maxiter = 1000)
 
         ## Return with/without broad component depending on the presence of broad line in Ha
         return (gfit)
@@ -1664,9 +1744,15 @@ class fit_extreme_broadline_sources:
 
         ## Initial Fit
         g_init = cont + g_nii + g_ha_n + g_ha_b + g_sii
-        fitter = fitting.LevMarLSQFitter()
-        gfit = fitter(g_init, lam_nii_ha_sii, flam_nii_ha_sii, \
-                         weights = np.sqrt(ivar_nii_ha_sii), maxiter = 1000)
+
+        gfit = find_bestfit(g_init, lam_nii_ha_sii, flam_nii_ha_sii, ivar_nii_ha_sii)
+        
+        # fitter = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_nii_ha_sii)&np.isfinite(flam_nii_ha_sii)&np.isfinite(np.sqrt(ivar_nii_ha_sii))
+        
+        # gfit = fitter(g_init, lam_nii_ha_sii[mask], flam_nii_ha_sii[mask], \
+        #                  weights = np.sqrt(ivar_nii_ha_sii)[mask], maxiter = 1000)
 
         return (gfit)
 
@@ -1813,10 +1899,15 @@ class fit_extreme_broadline_sources:
 
         ## Initial Fit
         g_init = cont + g_hb + g_oiii
-        fitter = fitting.LevMarLSQFitter()
 
-        gfit = fitter(g_init, lam_hb_oiii, flam_hb_oiii, \
-                     weights = np.sqrt(ivar_hb_oiii), maxiter = 1000)
+        gfit = find_bestfit(g_init, lam_hb_oiii, flam_hb_oiii, ivar_hb_oiii)
+        
+        # fitter = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_hb_oiii)&np.isfinite(flam_hb_oiii)&np.isfinite(np.sqrt(ivar_hb_oiii))
+
+        # gfit = fitter(g_init, lam_hb_oiii, flam_hb_oiii, \
+        #              weights = np.sqrt(ivar_hb_oiii), maxiter = 1000)
 
         return (gfit)
 
@@ -1994,10 +2085,15 @@ class fit_extreme_broadline_sources:
 
         ## Initial Fit
         g_init = cont + g_hb + g_oiii
-        fitter = fitting.LevMarLSQFitter()
 
-        gfit = fitter(g_init, lam_hb_oiii, flam_hb_oiii, \
-                     weights = np.sqrt(ivar_hb_oiii), maxiter = 1000)
+        gfit = find_bestfit(g_init, lam_hb_oiii, flam_hb_oiii, ivar_hb_oiii)
+        
+        # fitter = fitting.TRFLSQFitter()
+
+        # mask = np.isfinite(lam_hb_oiii)&np.isfinite(flam_hb_oiii)&np.isfinite(np.sqrt(ivar_hb_oiii))
+
+        # gfit = fitter(g_init, lam_hb_oiii[mask], flam_hb_oiii[mask], \
+        #              weights = np.sqrt(ivar_hb_oiii)[mask], maxiter = 1000)
         
         ## Set the broad component as the "outflow" component
         oiii_out_sig, _ = mfit.correct_for_rsigma(gfit['oiii5007_out'].mean.value, \
@@ -2037,336 +2133,336 @@ class fit_extreme_broadline_sources:
 ####################################################################################################
 ####################################################################################################
 
-class fit_highz_hb_line:
-    """
-    Different functions associated with fitting z > 0.45 sources, specfiically Hb line.
-        1) fit_fixed_hb_one_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, \
-                                      rsig_oiii, priors = [4,5], broad_comp = True)
-        2) fit_fixed_hb_two_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, \
-                                      rsig_oiii, priors = [4,5], broad_comp = True)
-    """
+# class fit_highz_hb_line:
+#     """
+#     Different functions associated with fitting z > 0.45 sources, specfiically Hb line.
+#         1) fit_fixed_hb_one_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, \
+#                                       rsig_oiii, priors = [4,5], broad_comp = True)
+#         2) fit_fixed_hb_two_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, \
+#                                       rsig_oiii, priors = [4,5], broad_comp = True)
+#     """
     
-    def fit_fixed_hb_one_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, rsig_oiii, \
-                                   priors = [4,5], broad_comp = True):
-        """
-        Function to fit Hb. The sigma of Hb is tied to [OIII] in velocity space.
-        This is for high-redshift sources, where [SII] and Ha are not available.
+#     def fit_fixed_hb_one_component(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, rsig_oiii, \
+#                                    priors = [4,5], broad_comp = True):
+#         """
+#         Function to fit Hb. The sigma of Hb is tied to [OIII] in velocity space.
+#         This is for high-redshift sources, where [SII] and Ha are not available.
         
-        The code can fit with and without a broad component, depending on whether the
-        broad_comp keyword is set to True/False.
+#         The code can fit with and without a broad component, depending on whether the
+#         broad_comp keyword is set to True/False.
         
-        Parameters
-        ----------
-        lam_hb : numpy array
-            Wavelength array of the Hb region.
+#         Parameters
+#         ----------
+#         lam_hb : numpy array
+#             Wavelength array of the Hb region.
             
-        flam_hb : numpy array
-            Flux array of the spectra in the Hb region
+#         flam_hb : numpy array
+#             Flux array of the spectra in the Hb region
             
-        ivar_hb : numpy array
-            Inverse variance array of the spectra in the Hb region
+#         ivar_hb : numpy array
+#             Inverse variance array of the spectra in the Hb region
             
-        rsig_hb : float
-            Median Resolution element in the Hb region
+#         rsig_hb : float
+#             Median Resolution element in the Hb region
             
-        oiii_bestfit: Astropy model
-            Bestfit for [OIII] emission-lines
+#         oiii_bestfit: Astropy model
+#             Bestfit for [OIII] emission-lines
             
-        rsig_oiii : float
-            Median Resolution element in the [OIII] region
+#         rsig_oiii : float
+#             Median Resolution element in the [OIII] region
             
-        priors : list
-            Initial priors for the amplitude and stddev of the broad component
+#         priors : list
+#             Initial priors for the amplitude and stddev of the broad component
             
-        broad_comp : bool
-            Whether or not to add a broad component for the fit
-            Default is True
+#         broad_comp : bool
+#             Whether or not to add a broad component for the fit
+#             Default is True
         
-        Returns
-        -------
-        gfit : Astropy model
-            Best-fit "without-broad" or "with-broad" component
-            Depends on what the broad_comp is set to.
-        """
+#         Returns
+#         -------
+#         gfit : Astropy model
+#             Best-fit "without-broad" or "with-broad" component
+#             Depends on what the broad_comp is set to.
+#         """
         
-        ## Initial estimate of amplitude of Hb
-        amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <= 4863)])
+#         ## Initial estimate of amplitude of Hb
+#         amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <= 4863)])
 
-        ## Continuum
-        cont = Const1D(amplitude = 0.0, name = 'hb_cont')
+#         ## Continuum
+#         cont = Const1D(amplitude = 0.0, name = 'hb_cont')
 
-        ## Initial estimate for the standard deviation of Hb
-        oiii_std = oiii_bestfit['oiii5007'].stddev.value
-        std_hb = (4862.683/oiii_bestfit['oiii5007'].mean.value)*oiii_std
+#         ## Initial estimate for the standard deviation of Hb
+#         oiii_std = oiii_bestfit['oiii5007'].stddev.value
+#         std_hb = (4862.683/oiii_bestfit['oiii5007'].mean.value)*oiii_std
 
-        if (broad_comp == True):
-            ## Narrow Hb Gaussian
-            g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
-                               stddev = std_hb, name = 'hb_n', \
-                               bounds = {'amplitude' : (0.0, None)})
+#         if (broad_comp == True):
+#             ## Narrow Hb Gaussian
+#             g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
+#                                stddev = std_hb, name = 'hb_n', \
+#                                bounds = {'amplitude' : (0.0, None)})
 
-            ## Tie standard deviation of the narrow Hb component to narrow [OIII]
-            ## Intrinsic sigma values match with [OIII]
-            def tie_std_hb(model):
-                term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2)+(rsig_hb**2)
+#             ## Tie standard deviation of the narrow Hb component to narrow [OIII]
+#             ## Intrinsic sigma values match with [OIII]
+#             def tie_std_hb(model):
+#                 term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2)+(rsig_hb**2)
 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
 
-            g_hb_n.stddev.tied = tie_std_hb
-            g_hb_n.stddev.fixed = True
+#             g_hb_n.stddev.tied = tie_std_hb
+#             g_hb_n.stddev.fixed = True
 
-            ## Broad component
-            g_hb_b = Gaussian1D(amplitude = amp_hb/priors[0], mean = 4862.683, \
-                               stddev = priors[1], name = 'hb_b', \
-                               bounds = {'amplitude' : (0.0, None)})
+#             ## Broad component
+#             g_hb_b = Gaussian1D(amplitude = amp_hb/priors[0], mean = 4862.683, \
+#                                stddev = priors[1], name = 'hb_b', \
+#                                bounds = {'amplitude' : (0.0, None)})
 
-            ## Initial Fit
-            g_init = cont + g_hb_n + g_hb_b
-            fitter_b = fitting.LevMarLSQFitter()
+#             ## Initial Fit
+#             g_init = cont + g_hb_n + g_hb_b
+#             fitter_b = fitting.TRFLSQFitter()
 
-            gfit_b = fitter_b(g_init, lam_hb, flam_hb, \
-                             weights = np.sqrt(ivar_hb), maxiter = 1000)
+#             gfit_b = fitter_b(g_init, lam_hb, flam_hb, \
+#                              weights = np.sqrt(ivar_hb), maxiter = 1000)
 
-            ## Exchange broad and narrow Hb components
-            ## If narrow Hb component has lower amplitude and broader sigma
-            hb_b_amp = gfit_b['hb_b'].amplitude.value
-            hb_n_amp = gfit_b['hb_n'].amplitude.value
-            hb_b_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_b'].mean.value, \
-                                                  gfit_b['hb_b'].stddev.value, \
-                                                  rsig_hb)
-            hb_n_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_n'].mean.value, \
-                                                  gfit_b['hb_n'].stddev.value, \
-                                                  rsig_hb)
+#             ## Exchange broad and narrow Hb components
+#             ## If narrow Hb component has lower amplitude and broader sigma
+#             hb_b_amp = gfit_b['hb_b'].amplitude.value
+#             hb_n_amp = gfit_b['hb_n'].amplitude.value
+#             hb_b_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_b'].mean.value, \
+#                                                   gfit_b['hb_b'].stddev.value, \
+#                                                   rsig_hb)
+#             hb_n_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_n'].mean.value, \
+#                                                   gfit_b['hb_n'].stddev.value, \
+#                                                   rsig_hb)
 
-            if ((hb_b_amp > hb_n_amp)&(hb_b_sig < hb_n_sig)):
-                g_hb_n = Gaussian1D(amplitude = gfit_b['hb_b'].amplitude, \
-                                   mean = gfit_b['hb_b'].mean, \
-                                   stddev = gfit_b['hb_b'].stddev, \
-                                   name = 'hb_n')
-                g_hb_b = Gaussian1D(amplitude = gfit_b['hb_n'].amplitude, \
-                                   mean = gfit_b['hb_n'].mean, \
-                                   stddev = gfit_b['hb_n'].stddev, \
-                                   name = 'hb_b')
-                gfit_b = gfit_b['hb_cont'] + g_hb_n + g_hb_b
+#             if ((hb_b_amp > hb_n_amp)&(hb_b_sig < hb_n_sig)):
+#                 g_hb_n = Gaussian1D(amplitude = gfit_b['hb_b'].amplitude, \
+#                                    mean = gfit_b['hb_b'].mean, \
+#                                    stddev = gfit_b['hb_b'].stddev, \
+#                                    name = 'hb_n')
+#                 g_hb_b = Gaussian1D(amplitude = gfit_b['hb_n'].amplitude, \
+#                                    mean = gfit_b['hb_n'].mean, \
+#                                    stddev = gfit_b['hb_n'].stddev, \
+#                                    name = 'hb_b')
+#                 gfit_b = gfit_b['hb_cont'] + g_hb_n + g_hb_b
 
-            ## Returns fit with broad component if broad_comp = True
-            return (gfit_b)
+#             ## Returns fit with broad component if broad_comp = True
+#             return (gfit_b)
 
-        else:
-            ## Narrow Hb Gaussian
-            g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
-                               stddev = std_hb, name = 'hb_n', \
-                               bounds = {'amplitude' : (0.0, None)})
+#         else:
+#             ## Narrow Hb Gaussian
+#             g_hb_n = Gaussian1D(amplitude = amp_hb, mean = 4862.683, \
+#                                stddev = std_hb, name = 'hb_n', \
+#                                bounds = {'amplitude' : (0.0, None)})
 
-            ## Tie standard deviation of the narrow Hb component to narrow [OIII]
-            ## Intrinsic sigma values match with [OIII]
-            def tie_std_hb(model):
-                term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2)+(rsig_hb**2)
+#             ## Tie standard deviation of the narrow Hb component to narrow [OIII]
+#             ## Intrinsic sigma values match with [OIII]
+#             def tie_std_hb(model):
+#                 term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2)+(rsig_hb**2)
 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
 
-            g_hb_n.stddev.tied = tie_std_hb
-            g_hb_n.stddev.fixed = True
+#             g_hb_n.stddev.tied = tie_std_hb
+#             g_hb_n.stddev.fixed = True
 
-            ## Initial fit
-            g_init = cont + g_hb_n
-            fitter_no_b = fitting.LevMarLSQFitter()
+#             ## Initial fit
+#             g_init = cont + g_hb_n
+#             fitter_no_b = fitting.TRFLSQFitter()
 
-            gfit_no_b = fitter_no_b(g_init, lam_hb, flam_hb, weights = np.sqrt(ivar_hb), \
-                                   maxiter = 1000)
+#             gfit_no_b = fitter_no_b(g_init, lam_hb, flam_hb, weights = np.sqrt(ivar_hb), \
+#                                    maxiter = 1000)
 
-            ## Returns fit without broad component if broad_comp = False
-            return (gfit_no_b)
+#             ## Returns fit without broad component if broad_comp = False
+#             return (gfit_no_b)
         
-####################################################################################################
+# ####################################################################################################
 
-    def fit_fixed_hb_two_components(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, rsig_oiii, \
-                                   priors = [4,5], broad_comp = True):
-        """
-        Function to fit Hb. The sigma of Hb for both components is tied to [OIII] in velocity 
-        space. This is for high-redshift sources, where [SII] and Ha are not available.
+#     def fit_fixed_hb_two_components(lam_hb, flam_hb, ivar_hb, rsig_hb, oiii_bestfit, rsig_oiii, \
+#                                    priors = [4,5], broad_comp = True):
+#         """
+#         Function to fit Hb. The sigma of Hb for both components is tied to [OIII] in velocity 
+#         space. This is for high-redshift sources, where [SII] and Ha are not available.
         
-        The code can fit with and without a broad component, depending on whether the broad_comp
-        keyword is set to True/False.
+#         The code can fit with and without a broad component, depending on whether the broad_comp
+#         keyword is set to True/False.
         
-        Parameters
-        ----------
-        lam_hb : numpy array
-            Wavelength array of the Hb region.
+#         Parameters
+#         ----------
+#         lam_hb : numpy array
+#             Wavelength array of the Hb region.
             
-        flam_hb : numpy array
-            Flux array of the spectra in the Hb region
+#         flam_hb : numpy array
+#             Flux array of the spectra in the Hb region
             
-        ivar_hb : numpy array
-            Inverse variance array of the spectra in the Hb region
+#         ivar_hb : numpy array
+#             Inverse variance array of the spectra in the Hb region
             
-        rsig_hb : float
-            Median Resolution element in the Hb region
+#         rsig_hb : float
+#             Median Resolution element in the Hb region
             
-        oiii_bestfit: Astropy model
-            Bestfit for [OIII] emission-lines
+#         oiii_bestfit: Astropy model
+#             Bestfit for [OIII] emission-lines
             
-        rsig_oiii : float
-            Median Resolution element in the [OIII] region
+#         rsig_oiii : float
+#             Median Resolution element in the [OIII] region
             
-        priors : list
-            Initial priors for the amplitude and stddev of the broad component
+#         priors : list
+#             Initial priors for the amplitude and stddev of the broad component
             
-        broad_comp : bool
-            Whether or not to add a broad component for the fit
-            Default is True
+#         broad_comp : bool
+#             Whether or not to add a broad component for the fit
+#             Default is True
         
-        Returns
-        -------
-        gfit : Astropy model
-            Best-fit "without-broad" or "with-broad" component
-            Depends on what the broad_comp is set to.
+#         Returns
+#         -------
+#         gfit : Astropy model
+#             Best-fit "without-broad" or "with-broad" component
+#             Depends on what the broad_comp is set to.
         
-        """
+#         """
         
-        ## Initial estimate of amplitude of Hb
-        amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <= 4863)])
+#         ## Initial estimate of amplitude of Hb
+#         amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <= 4863)])
         
-        ## Continuum
-        cont = Const1D(amplitude = 0.0, name = 'hb_cont')
+#         ## Continuum
+#         cont = Const1D(amplitude = 0.0, name = 'hb_cont')
         
-        ## Initial estimate for standard deviation of Hb
-        oiii_std = oiii_bestfit['oiii5007'].stddev.value
-        oiii_out_std = oiii_bestfit['oiii5007_out'].stddev.value
+#         ## Initial estimate for standard deviation of Hb
+#         oiii_std = oiii_bestfit['oiii5007'].stddev.value
+#         oiii_out_std = oiii_bestfit['oiii5007_out'].stddev.value
         
-        std_hb = (4862.683/oiii_bestfit['oiii5007'].mean.value)*oiii_std
-        std_hb_out = (4862.683/oiii_bestfit['oiii5007_out'].mean.value)*oiii_std
+#         std_hb = (4862.683/oiii_bestfit['oiii5007'].mean.value)*oiii_std
+#         std_hb_out = (4862.683/oiii_bestfit['oiii5007_out'].mean.value)*oiii_std
         
-        ## Relative positions of [OIII] components
-        del_lam_oiii = (oiii_bestfit['oiii5007_out'].mean.value - \
-                       oiii_bestfit['oiii5007'].mean.value)
+#         ## Relative positions of [OIII] components
+#         del_lam_oiii = (oiii_bestfit['oiii5007_out'].mean.value - \
+#                        oiii_bestfit['oiii5007'].mean.value)
         
-        ######################### HBETA ############################################
+#         ######################### HBETA ############################################
         
-        if (broad_comp == True):
-            ## Narrow component
-            g_hb_n = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
-                               stddev = std_hb, name = 'hb_n', \
-                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
+#         if (broad_comp == True):
+#             ## Narrow component
+#             g_hb_n = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
+#                                stddev = std_hb, name = 'hb_n', \
+#                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
             
-            ## Fix intrinsic sigma of narrow Hb to narrow [OIII]
-            def tie_std_hb(model):
-                term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2) + (rsig_hb**2)
+#             ## Fix intrinsic sigma of narrow Hb to narrow [OIII]
+#             def tie_std_hb(model):
+#                 term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2) + (rsig_hb**2)
                 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
             
-            g_hb_n.stddev.tied = tie_std_hb
-            g_hb_n.stddev.fixed = True
+#             g_hb_n.stddev.tied = tie_std_hb
+#             g_hb_n.stddev.fixed = True
             
-            ## Outflow component
-            g_hb_out = Gaussian1D(amplitude = amp_hb/3, mean = 4862.683, \
-                                 stddev = std_hb_out, name = 'hb_out', \
-                                 bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
+#             ## Outflow component
+#             g_hb_out = Gaussian1D(amplitude = amp_hb/3, mean = 4862.683, \
+#                                  stddev = std_hb_out, name = 'hb_out', \
+#                                  bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
             
-            ## Fix intrinsic sigma of outflow Hb to outflow [OIII]
-            def tie_std_hb_out(model):
-                term1 = (model['hb_out'].mean/oiii_bestfit['oiii5007_out'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007_out'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2) + (rsig_hb**2)
+#             ## Fix intrinsic sigma of outflow Hb to outflow [OIII]
+#             def tie_std_hb_out(model):
+#                 term1 = (model['hb_out'].mean/oiii_bestfit['oiii5007_out'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007_out'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2) + (rsig_hb**2)
                 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
             
-            g_hb_out.stddev.tied = tie_std_hb_out
-            g_hb_out.stddev.fixed = True
+#             g_hb_out.stddev.tied = tie_std_hb_out
+#             g_hb_out.stddev.fixed = True
             
-            ## Tie the relative positions of narrow and outflow components
-            def tie_relmean_hb_out(model):
-                return (((4862.683/5008.239)*del_lam_oiii) + model['hb_n'].mean)
+#             ## Tie the relative positions of narrow and outflow components
+#             def tie_relmean_hb_out(model):
+#                 return (((4862.683/5008.239)*del_lam_oiii) + model['hb_n'].mean)
             
-            g_hb_out.mean.tied = tie_relmean_hb_out
+#             g_hb_out.mean.tied = tie_relmean_hb_out
             
-            ## Broad component
-            g_hb_b = Gaussian1D(amplitude = amp_hb/priors[0], mean = 4862.683, \
-                               stddev = priors[1], name = 'hb_b', \
-                               bounds = {'amplitude' : (0.0, None), 'stddev' : (1.0, None)})
+#             ## Broad component
+#             g_hb_b = Gaussian1D(amplitude = amp_hb/priors[0], mean = 4862.683, \
+#                                stddev = priors[1], name = 'hb_b', \
+#                                bounds = {'amplitude' : (0.0, None), 'stddev' : (1.0, None)})
             
-            ## Initial Fit
-            g_init = cont + g_hb_n + g_hb_out + g_hb_b
-            fitter_b = fitting.LevMarLSQFitter()
+#             ## Initial Fit
+#             g_init = cont + g_hb_n + g_hb_out + g_hb_b
+#             fitter_b = fitting.TRFLSQFitter()
             
-            gfit_b = fitter_b(g_init, lam_hb, flam_hb, \
-                             weights = np.sqrt(ivar_hb), maxiter = 1000)
+#             gfit_b = fitter_b(g_init, lam_hb, flam_hb, \
+#                              weights = np.sqrt(ivar_hb), maxiter = 1000)
             
-            ## Echange broad and outflow Hb components
-            ## If outflow Hb component has lower amplitude and broad sigma
-            hb_b_amp = gfit_b['hb_b'].amplitude.value
-            hb_out_amp = gfit_b['hb_out'].amplitude.value
-            hb_b_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_b'].mean.value, \
-                                                 gfit_b['hb_b'].stddev.value, \
-                                                 rsig_hb)
-            hb_out_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_out'].mean.value, \
-                                                   gfit_b['hb_out'].stddev.value, \
-                                                   rsig_hb)
+#             ## Echange broad and outflow Hb components
+#             ## If outflow Hb component has lower amplitude and broad sigma
+#             hb_b_amp = gfit_b['hb_b'].amplitude.value
+#             hb_out_amp = gfit_b['hb_out'].amplitude.value
+#             hb_b_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_b'].mean.value, \
+#                                                  gfit_b['hb_b'].stddev.value, \
+#                                                  rsig_hb)
+#             hb_out_sig, _ = mfit.correct_for_rsigma(gfit_b['hb_out'].mean.value, \
+#                                                    gfit_b['hb_out'].stddev.value, \
+#                                                    rsig_hb)
             
-            if ((hb_b_amp > hb_out_amp)&(hb_b_sig < hb_out_sig)):
-                g_hb_out = Gaussian1D(amplitude = gfit_b['hb_b'].amplitude, \
-                                     mean = gfit_b['hb_b'].mean, \
-                                     stddev = gfit_b['hb_b'].stddev, \
-                                     name = 'hb_out')
-                g_hb_b = Gaussian1D(amplitude = gfit_b['hb_out'].amplitude, \
-                                   mean = gfit_b['hb_out'].mean, \
-                                   stddev = gfit_b['hb_out'].stddev, \
-                                   name = 'hb_b')
+#             if ((hb_b_amp > hb_out_amp)&(hb_b_sig < hb_out_sig)):
+#                 g_hb_out = Gaussian1D(amplitude = gfit_b['hb_b'].amplitude, \
+#                                      mean = gfit_b['hb_b'].mean, \
+#                                      stddev = gfit_b['hb_b'].stddev, \
+#                                      name = 'hb_out')
+#                 g_hb_b = Gaussian1D(amplitude = gfit_b['hb_out'].amplitude, \
+#                                    mean = gfit_b['hb_out'].mean, \
+#                                    stddev = gfit_b['hb_out'].stddev, \
+#                                    name = 'hb_b')
                 
-                gfit_b = gfit_b['hb_cont'] + gfit_b['hb_n'] + g_hb_out + g_hb_b
+#                 gfit_b = gfit_b['hb_cont'] + gfit_b['hb_n'] + g_hb_out + g_hb_b
                 
             
-            ## Returns fit with broad component if broad_comp = True
-            return (gfit_b)
+#             ## Returns fit with broad component if broad_comp = True
+#             return (gfit_b)
         
-        else:
-            ## Narrow component
-            g_hb_n = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
-                               stddev = std_hb, name = 'hb_n', \
-                               bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
+#         else:
+#             ## Narrow component
+#             g_hb_n = Gaussian1D(amplitude = amp_hb/2, mean = 4862.683, \
+#                                stddev = std_hb, name = 'hb_n', \
+#                                bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
-            ## Fix intrinsic sigma of narrow Hb to narrow [OIII]
-            def tie_std_hb(model):
-                term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2) + (rsig_hb**2)
+#             ## Fix intrinsic sigma of narrow Hb to narrow [OIII]
+#             def tie_std_hb(model):
+#                 term1 = (model['hb_n'].mean/oiii_bestfit['oiii5007'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2) + (rsig_hb**2)
 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
 
-            g_hb_n.stddev.tied = tie_std_hb
-            g_hb_n.stddev.fixed = True
+#             g_hb_n.stddev.tied = tie_std_hb
+#             g_hb_n.stddev.fixed = True
 
-            ## Outflow component
-            g_hb_out = Gaussian1D(amplitude = amp_hb/3, mean = 4862.683, \
-                                 stddev = std_hb_out, name = 'hb_out', \
-                                 bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
+#             ## Outflow component
+#             g_hb_out = Gaussian1D(amplitude = amp_hb/3, mean = 4862.683, \
+#                                  stddev = std_hb_out, name = 'hb_out', \
+#                                  bounds = {'amplitude' : (0.0, None), 'stddev' : (0.0, None)})
 
-            ## Fix intrinsic sigma of outflow Hb to outflow [OIII]
-            def tie_std_hb_out(model):
-                term1 = (model['hb_out'].mean/oiii_bestfit['oiii5007_out'].mean)**2
-                term2 = ((oiii_bestfit['oiii5007_out'].stddev)**2) - (rsig_oiii**2)
-                term3 = (term1*term2) + (rsig_hb**2)
+#             ## Fix intrinsic sigma of outflow Hb to outflow [OIII]
+#             def tie_std_hb_out(model):
+#                 term1 = (model['hb_out'].mean/oiii_bestfit['oiii5007_out'].mean)**2
+#                 term2 = ((oiii_bestfit['oiii5007_out'].stddev)**2) - (rsig_oiii**2)
+#                 term3 = (term1*term2) + (rsig_hb**2)
 
-                return (np.sqrt(term3))
+#                 return (np.sqrt(term3))
 
-            g_hb_out.stddev.tied = tie_std_hb_out
-            g_hb_out.stddev.fixed = True
+#             g_hb_out.stddev.tied = tie_std_hb_out
+#             g_hb_out.stddev.fixed = True
             
-            ## Initial Fit
-            g_init = cont + g_hb_n + g_hb_out
-            fitter_no_b = fitting.LevMarLSQFitter()
+#             ## Initial Fit
+#             g_init = cont + g_hb_n + g_hb_out
+#             fitter_no_b = fitting.TRFLSQFitter()
             
-            gfit_no_b = fitter_no_b(g_init, lam_hb, flam_hb, \
-                                   weights = np.sqrt(ivar_hb), maxiter = 1000)
+#             gfit_no_b = fitter_no_b(g_init, lam_hb, flam_hb, \
+#                                    weights = np.sqrt(ivar_hb), maxiter = 1000)
             
-            ## Returns fit without broad component if broad_comp = False
-            return (gfit_no_b)
+#             ## Returns fit without broad component if broad_comp = False
+#             return (gfit_no_b)
 
 ####################################################################################################
 ####################################################################################################
@@ -2435,7 +2531,7 @@ class fit_highz_hb_line:
             
 #             ## Initial Fit
 #             g_init = cont + g_hb_n + g_hb_b
-#             fitter_b = fitting.LevMarLSQFitter()
+#             fitter_b = fitting.TRFLSQFitter()
             
 #             gfit_b = fitter_b(g_init, lam_hb, flam_hb, \
 #                              weights = np.sqrt(ivar_hb), maxiter = 1000)
@@ -2472,7 +2568,7 @@ class fit_highz_hb_line:
 #                                bounds = {'amplitude' : (0.0, None)})
 #             ## Initial fit
 #             g_init = cont + g_hb_n
-#             fitter_no_b = fitting.LevMarLSQFitter()
+#             fitter_no_b = fitting.TRFLSQFitter()
             
 #             gfit_no_b = fitter_no_b(g_init, lam_hb, flam_hb, weights = np.sqrt(ivar_hb), \
 #                                    maxiter = 1000)

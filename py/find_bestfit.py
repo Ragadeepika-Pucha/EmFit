@@ -156,7 +156,6 @@ def find_oiii_best_fit(lam_oiii, flam_oiii, ivar_oiii, rsig_oiii):
     n_dof : int
         Number of degrees of freedom
     """
-    
     ## Single component fit
     gfit_1comp = fl.fit_oiii_lines.fit_one_component(lam_oiii, flam_oiii, ivar_oiii, rsig_oiii)
     
