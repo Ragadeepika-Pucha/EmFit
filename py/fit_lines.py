@@ -1,5 +1,5 @@
 """
-This script consists of funcitons for fitting emission-lines.
+This script consists of functions for fitting emission lines.
 The different functions are divided into different classes for different emission lines:
     1) fit_sii_lines.fit_one_component(lam_sii, flam_sii, ivar_sii, rsig_sii)
     2) fit_sii_lines.fit_two_components(lam_sii, flam_sii, ivar_sii, rsig_sii)
@@ -35,7 +35,7 @@ The different functions are divided into different classes for different emissio
                                             rsig_oiii, priors = [4,5], broad_comp = True)
                                                         
 Author : Ragadeepika Pucha
-Version : 2026, December 17
+Version : 2026, December 19
 """
 
 ###################################################################################################
@@ -58,15 +58,15 @@ def find_bestfit(g_init, lam, flam, ivar):
 
     mask = np.isfinite(lam)&np.isfinite(flam)&np.isfinite(np.sqrt(ivar))&(ivar > 0)
     
-    # Initial LM Fit
-    g_lm = lm_fitter(g_init, lam[mask], flam[mask], \
-                     weights = np.sqrt(ivar)[mask], \
-                     maxiter = 1000)
+    # # Initial LM Fit
+    # g_lm = lm_fitter(g_init, lam[mask], flam[mask], \
+    #                  weights = np.sqrt(ivar)[mask], \
+    #                  maxiter = 1000)
+    
+    # Final Fit using initial fit as a prior
+    g_trf = trf_fitter(g_init, lam[mask], flam[mask], weights = np.sqrt(ivar)[mask], maxiter = 1000)
 
-    ## Final Fit using initial fit as a prior
-    # g_trf = trf_fitter(g_lm, lam[mask], flam[mask], weights = np.sqrt(ivar)[mask], maxiter = 1000)
-
-    return (g_lm)
+    return (g_trf)
 
 ###################################################################################################
 
@@ -102,7 +102,10 @@ class fit_sii_lines:
         """
         
         ## Initial estimate of amplitudes
-        amp_sii = max(flam_sii)
+        try:
+            amp_sii = max(flam_sii[flam_sii > 0])
+        except ValueError:
+            amp_sii = 0.0
 
         ## Initial gaussian fits  
         ## Set default sigma values to 130 km/s ~ 2.9 in wavelength space --> Changed this. 20261217
@@ -176,7 +179,10 @@ class fit_sii_lines:
         """
         
         ## Initial estimate of amplitudes
-        amp_sii = max(flam_sii)
+        try:
+            amp_sii = max(flam_sii[flam_sii > 0])
+        except ValueError:
+            amp_sii = 0.0
         
         ## Initial gaussian fits
         ## Default values of sigma ~ 130 km/s ~ 2.9 --> Changed this. 20261217
@@ -319,8 +325,15 @@ class fit_oiii_lines:
         """
         
         # Find initial estimates of amplitudes
-        amp_oiii4959 = np.max(flam_oiii[(lam_oiii >= 4959)&(lam_oiii <= 4961)])
-        amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)])
+        try:
+            amp_oiii4959 = np.max(flam_oiii[(lam_oiii >= 4959)&(lam_oiii <= 4961)&(flam_oiii > 0)])
+        except ValueError:
+            amp_oiii4959 = 0.0
+
+        try:
+            amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)&(flam_oiii > 0)])
+        except ValueError:
+            amp_oiii5007 = 0.0
 
         ## Initial gaussian fits
         ## Set default values of sigma ~ 130 km/s ~ 2.1 --> Changed this. 20261217
@@ -350,12 +363,14 @@ class fit_oiii_lines:
             term1 = (model['oiii5007'].mean/model['oiii4959'].mean)**2
             term2 = ((model['oiii4959'].stddev)**2) - (rsig_oiii**2)
             term3 = (term1*term2)+(rsig_oiii**2)
+
+            print (term1*term2, term3)
             
             return (np.sqrt(term3))
 
         g_oiii5007.stddev.tied = tie_std_oiii
         
-    
+
         ## Continuum
         cont = Const1D(amplitude = 0.0, name = 'oiii_cont')
 
@@ -400,8 +415,15 @@ class fit_oiii_lines:
         """
         
         # Find initial estimates of amplitudes
-        amp_oiii4959 = np.max(flam_oiii[(lam_oiii >= 4959)&(lam_oiii <= 4961)])
-        amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)])
+        try:
+            amp_oiii4959 = np.max(flam_oiii[(lam_oiii >= 4959)&(lam_oiii <= 4961)&(flam_oiii > 0)])
+        except ValueError:
+            amp_oiii4959 = 0.0
+
+        try:
+            amp_oiii5007 = np.max(flam_oiii[(lam_oiii >= 5007)&(lam_oiii <= 5009)])
+        except ValueError:
+            amp_oiii5007 = 0.0
         
         ## Initial gaussians
         ## Set default values of sigma ~ 130 km/s ~ 2.1. Changed this. 20261217
@@ -577,8 +599,15 @@ class fit_nii_ha_lines:
     
         ############################## [NII]6548,6583 doublet ###########################
         ## Initial estimate of amplitude for [NII]6583, 6583
-        amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)])
-        amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)])
+        try:
+            amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6548 = 0.0
+
+        try:
+            amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6583 = 0.0
 
         ## Initial estimates of standard deviation for [NII]
         sii_std = sii_bestfit['sii6716'].stddev.value
@@ -646,7 +675,10 @@ class fit_nii_ha_lines:
         max_std = mfit.velspace_to_lamspace(max_std_kms, 6564.312)
 
         ## Initial guess of amplitude for Ha
-        amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)])
+        try:
+            amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_ha = 0.0
 
         ## Continuum
         cont = Const1D(amplitude = 0.0, name = 'nii_ha_cont')
@@ -783,8 +815,15 @@ class fit_nii_ha_lines:
 
         ############################## [NII]6548,6583 doublet ###########################
         ## Initial estimate of amplitude for [NII]6583, 6583
-        amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)])
-        amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)])
+        try:
+            amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6548 = 0.0
+
+        try:
+            amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6583 = 0.0
 
         ## Initial estimates of standard deviation for [NII]
         sii_std = sii_bestfit['sii6716'].stddev.value
@@ -840,7 +879,11 @@ class fit_nii_ha_lines:
         ######################## HALPHA #################################################
 
         ## Initial guess of amplitude for Ha
-        amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)])
+        try:
+            amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_ha = 0.0
+            
 
         ## Initial estimate of standard deviation
         std_ha = (6564.312/sii_bestfit['sii6716'].mean.value)*sii_std
@@ -1002,8 +1045,15 @@ class fit_nii_ha_lines:
 
         ############################## [NII]6548,6583 doublet ###########################
         ## Initial estimate of amplitude for [NII]6583, 6583
-        amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)])
-        amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)])
+        try:
+            amp_nii6548 = np.max(flam_nii_ha[(lam_nii_ha > 6548)&(lam_nii_ha < 6550)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6548 = 0.0
+
+        try:
+            amp_nii6583 = np.max(flam_nii_ha[(lam_nii_ha > 6583)&(lam_nii_ha < 6586)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_nii6583 = 0.0
 
         ## Information from [SII] Bestfit
         sii_std = sii_bestfit['sii6716'].stddev.value
@@ -1119,7 +1169,10 @@ class fit_nii_ha_lines:
         ######################## HALPHA #################################################
 
         ## Initial guess of amplitude for Ha
-        amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)])
+        try:
+            amp_ha = np.max(flam_nii_ha[(lam_nii_ha > 6550)&(lam_nii_ha < 6575)&(flam_nii_ha > 0)])
+        except ValueError:
+            amp_ha = 0.0
 
         ## Initial estimate of standard deviation
         std_ha = (6564.312/sii_bestfit['sii6716'].mean.value)*sii_std
@@ -1340,7 +1393,10 @@ class fit_hb_line:
         """
         
         ## Initial estimate of amplitude of Hb
-        amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <=4863)])
+        try:
+            amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <=4863)&(flam_hb > 0)])
+        except ValueError:
+            amp_hb = 0.0
 
         ## Std_Ha
         std_ha = nii_ha_bestfit['ha_n'].stddev.value
@@ -1466,7 +1522,10 @@ class fit_hb_line:
         """
         
         ## Initial estimate of amplitude of Hb
-        amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <=4863)])
+        try:
+            amp_hb = np.max(flam_hb[(lam_hb >= 4861)&(lam_hb <=4863)&(flam_hb > 0)])
+        except ValueError:
+            amp_hb = 0.0
 
         ## Std_Ha
         std_ha = nii_ha_bestfit['ha_n'].stddev.value
@@ -1626,8 +1685,15 @@ class fit_extreme_broadline_sources:
         
         ############################ [SII]6716,6731 doublet ########################
         ## Initial estimate of amplitudes
-        amp_sii6716 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii >= 6716)&(lam_nii_ha_sii <= 6719)])
-        amp_sii6731 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii >= 6731)&(lam_nii_ha_sii <= 6734)])
+        try:
+            amp_sii6716 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii >= 6716)&(lam_nii_ha_sii <= 6719)&(flam_nii_ha_sii > 0)])
+        except ValueError:
+            amp_sii6716 = 0.0
+
+        try:
+            amp_sii6731 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii >= 6731)&(lam_nii_ha_sii <= 6734)&(flam_nii_ha_sii > 0)])
+        except ValueError:
+            amp_sii6731 = 0.0
         
         ## Initial gaussian fits
         g_sii6716 = Gaussian1D(amplitude = amp_sii6716, mean = 6718.294, \
@@ -1658,8 +1724,15 @@ class fit_extreme_broadline_sources:
 
         ############################ [NII]6548,6583 doublet ########################
         ## Initial estimate of amplitudes
-        amp_nii6548 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6542)&(lam_nii_ha_sii < 6552)])
-        amp_nii6583 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6580)&(lam_nii_ha_sii < 6590)])
+        try:
+            amp_nii6548 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6542)&(lam_nii_ha_sii < 6552)&(flam_nii_ha_sii > 0)])
+        except ValueError:
+            amp_nii6548 = 0.0
+
+        try:
+            amp_nii6583 = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6580)&(lam_nii_ha_sii < 6590)&(flam_nii_ha_sii > 0)])
+        except ValueError:
+            amp_nii6583 = 0.0
 
         ## Initial gaussian fits
         g_nii6548 = Gaussian1D(amplitude = amp_nii6548, mean = 6549.852, \
@@ -1714,7 +1787,10 @@ class fit_extreme_broadline_sources:
 
         ############################ HALPHA ########################################
         ## Initial estimate of amplitude
-        amp_ha = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6560)&(lam_nii_ha_sii < 6568)])
+        try:
+            amp_ha = np.max(flam_nii_ha_sii[(lam_nii_ha_sii > 6560)&(lam_nii_ha_sii < 6568)&(flam_nii_ha_sii > 0)])
+        except ValueError:
+            amp_ha = 0.0
 
         ## Initial gaussian fits
         g_ha_n = Gaussian1D(amplitude = amp_ha, mean = 6564.312, \
@@ -1794,8 +1870,10 @@ class fit_extreme_broadline_sources:
         """
         ############################ [OIII]4959,5007 doublet #######################
         ## Initial estimates of amplitude
-        amp_oiii4959 = np.max(flam_hb_oiii[(lam_hb_oiii >= 4959)&(lam_hb_oiii <= 4961)])
-        amp_oiii5007 = np.max(flam_hb_oiii[(lam_hb_oiii >= 5007)&(lam_hb_oiii <= 5009)])
+        try:
+            amp_oiii4959 = np.max(flam_hb_oiii[(lam_hb_oiii >= 4959)&(lam_hb_oiii <= 4961)&(flam_hb_oiii > 0)])
+        except ValueError:
+            amp_oiii5007 = np.max(flam_hb_oiii[(lam_hb_oiii >= 5007)&(lam_hb_oiii <= 5009)&(flam_hb_oiii > 0)])
 
         ## Initial gaussian fits
         g_oiii4959 = Gaussian1D(amplitude = amp_oiii4959, mean = 4960.295, \
@@ -1836,7 +1914,10 @@ class fit_extreme_broadline_sources:
 
         ############################ HBETA #########################################
         ## Initial estimate of amplitude
-        amp_hb = np.max(flam_hb_oiii[(lam_hb_oiii >= 4860)&(lam_hb_oiii <= 4864)])
+        try:
+            amp_hb = np.max(flam_hb_oiii[(lam_hb_oiii >= 4860)&(lam_hb_oiii <= 4864)&(flam_hb_oiii > 0)])
+        except ValueError:
+            amp_hb = 0.0
         
         ha_n_std = nii_ha_sii_bestfit['ha_n'].stddev.value
         ## Initial estimates of standard deviation for Hb
@@ -1950,8 +2031,15 @@ class fit_extreme_broadline_sources:
 
         ############################ [OIII]4959,5007 doublet #######################
         ## Initial estimates of amplitude
-        amp_oiii4959 = np.max(flam_hb_oiii[(lam_hb_oiii >= 4959)&(lam_hb_oiii <= 4961)])
-        amp_oiii5007 = np.max(flam_hb_oiii[(lam_hb_oiii >= 5007)&(lam_hb_oiii <= 5009)])
+        try:
+            amp_oiii4959 = np.max(flam_hb_oiii[(lam_hb_oiii >= 4959)&(lam_hb_oiii <= 4961)&(flam_hb_oiii > 0)])
+        except ValueError:
+            amp_oiii4959 = 0.0
+
+        try:
+            amp_oiii5007 = np.max(flam_hb_oiii[(lam_hb_oiii >= 5007)&(lam_hb_oiii <= 5009)&(flam_hb_oiii > 0)])
+        except ValueError:
+            amp_oiii5007 = 0.0
 
         ## Initial gaussian fits
         g_oiii4959 = Gaussian1D(amplitude = amp_oiii4959/2, mean = 4960.295, \
@@ -2022,7 +2110,10 @@ class fit_extreme_broadline_sources:
         ############################ HBETA #########################################
 
         ## Initial estimate of amplitude
-        amp_hb = np.max(flam_hb_oiii[(lam_hb_oiii >= 4860)&(lam_hb_oiii <= 4864)])
+        try:
+            amp_hb = np.max(flam_hb_oiii[(lam_hb_oiii >= 4860)&(lam_hb_oiii <= 4864)&(flam_hb_oiii > 0)])
+        except ValueError:
+            amp_hb = 0.0
         
         ha_n_std = nii_ha_sii_bestfit['ha_n'].stddev.value
         ## Initial estimates of standard deviation for Hb
